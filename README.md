@@ -1,6 +1,6 @@
 # Distro Hopper
 
-Diário de testes de distribuições Linux, desenvolvido em **Flutter/Dart**.
+Diário de testes de distribuições Linux, desenvolvido em **Flutter/Dart** com back-end em **Java Spring Boot** (microsserviços containerizados).
 
 - **Desenvolvedora:** Helen Santos
 
@@ -27,12 +27,12 @@ Como quem testa muitas distros costuma esquecer o que achou de cada uma, o app f
 
 ## Sobre o app
 
-- **Sem login (visitante):** navega pela lista de distros, pesquisa pelo nome e vê os detalhes de cada uma.
-- **Com login (mockado):** marca distros como testadas, avalia (1 a 5 estrelas), escreve comentários, informa ambiente gráfico e versão, e acessa a tela **Meus testes**. Uma mesma distro pode ter vários testes.
+- **Sem login (visitante):** navega pela lista de distros (com carregamento paginado), pesquisa pelo nome e vê os detalhes de cada uma.
+- **Com login:** marca distros como testadas, avalia (1 a 5 estrelas), escreve comentários, informa ambiente gráfico e versão, e acessa a tela **Meus testes**. Uma mesma distro pode ter vários testes.
 
 ### Contas fictícias
 
-O login é simulado (sem servidor). Ao tocar em **Entrar**, escolha uma das contas:
+As contas vêm **do banco de dados** (seed via Liquibase). Ao tocar em **Entrar**, escolha uma delas e informe a senha exibida no diálogo:
 
 | Conta | E-mail |
 |---|---|
@@ -43,48 +43,117 @@ Cada conta enxerga apenas os seus próprios testes.
 
 ## Telas
 
-1. **Distros:** lista de distros com barra de pesquisa por nome.
+1. **Distros:** lista paginada (lazy-loading) com barra de pesquisa por nome.
 2. **Detalhes:** capturas de tela, informações da distro e formulário de novo teste (para quem está logado) com o histórico de testes daquela distro.
-3. **Meus testes:** lista dos testes da conta logada, do mais recente para o mais antigo.
+3. **Meus testes:** lista dos testes da conta logada, do mais recente para o mais antigo, com opção de remover.
+
+## Arquitetura
+
+O projeto é dividido em **app Flutter** (front-end) e **back-end de microsserviços**, tudo orquestrado com Docker Compose — **1 serviço = 1 container**:
+
+| Container | Tecnologia | Porta | Responsabilidade |
+|---|---|---|---|
+| `banco` | PostgreSQL 16 | `${DB_PORT}` (padrão 5433) | 3 databases: `distros_db`, `testes_db`, `usuarios_db` |
+| `distros` | Spring Boot | 3001 | API de distros (listagem paginada, busca, detalhes) |
+| `testes` | Spring Boot | 3002 | API de testes/avaliações (CRUD por usuário e por distro) |
+| `usuarios` | Spring Boot | 3003 | API de usuários (listagem e login) |
+| `arquivos` | nginx | 3004 | Servidor de imagens (logos e capturas) |
+
+Decisões de projeto:
+
+- Cada serviço tem **seu próprio banco** — as referências entre serviços (ex.: `id_distro` em `testes`) são **lógicas**, sem chave estrangeira entre databases.
+- No banco ficam **apenas os nomes dos arquivos** de imagem (ex.: `ubuntu.png`); quem serve os arquivos é o nginx, e o app monta a URL.
+- Migrações de banco com **Liquibase** (create table + seed em changesets).
+- Serviços Spring padronizados em camadas: `controller` → `service` → `repository`, com `entity`, `dto`, `mapper`, **Lombok** e **Bean Validation**.
 
 ## Tecnologias
 
-- Dart e Flutter
+**Front-end (Flutter/Dart):**
+
 - `provider` (gerenciamento de estado)
+- `http` (consumo das APIs REST)
 - `intl` (formatação de datas)
 - `page_view_dot_indicator` (indicador do carrossel de imagens)
-- Dados simulados com arquivos **JSON estáticos** (`recursos/jsons/`)
+
+**Back-end (por serviço):**
+
+- Java 17, Spring Boot 3.3.5 (Web, Data JPA, Validation)
+- Lombok
+- Liquibase (migrações)
+- PostgreSQL 16
+- Maven (build multi-stage no Docker)
+
+**Infraestrutura:**
+
+- Docker e Docker Compose (5 containers)
+- nginx (servidor de arquivos estáticos)
 
 ## Estrutura do projeto
 
 ```
-lib/
-├── main.dart                  # app e troca de telas
-├── gerenciador_estado.dart    # estado do app (telas, usuário, testes)
-├── autenticador.dart          # login/logout mockado (duas contas)
-├── usuario.dart
-├── repositorio.dart           # leitura dos JSONs
-├── tema.dart                  # tema com as cores do Tux
-├── modelos/                   # Distro e Teste
-├── telas/                     # distros, detalhes, meus_testes
-└── componentes/               # cartões, formulário, estrelas, barra do app...
-recursos/
-├── jsons/                     # distros.json e testes.json
-└── imagens/                   # tux.png, logos/ e capturas/
+├── lib/                        # app Flutter
+│   ├── main.dart               # app e troca de telas
+│   ├── gerenciador_estado.dart # estado do app (paginação, usuário, testes)
+│   ├── autenticador.dart       # login/logout via API de usuários
+│   ├── repositorio.dart        # acesso HTTP às APIs
+│   ├── api.dart                # endereços dos serviços
+│   ├── tema.dart               # tema com as cores do Tux
+│   ├── modelos/                # Distro e Teste
+│   ├── telas/                  # distros, detalhes, meus_testes
+│   └── componentes/            # cartões, formulário, estrelas, barra do app...
+├── backend/
+│   ├── db/init.sql             # cria os 3 databases (roda na 1ª subida do Postgres)
+│   ├── distros/                # serviço de distros (Spring Boot)
+│   ├── testes/                 # serviço de testes (Spring Boot)
+│   └── usuarios/               # serviço de usuários (Spring Boot)
+│       └── src/main/...        # controller, service, repository, entity, dto, mapper
+├── imagens/                    # servidas pelo nginx (logos/ e capturas/)
+├── recursos/imagens/           # assets locais do app (tux.png)
+├── docker-compose.yml          # orquestra os 5 containers
+└── .env.example                # modelo de configuração (copie para .env)
 ```
 
 ## Como executar
 
 ### Pré-requisitos
 
-- Flutter instalado (o projeto usa o SDK definido em `pubspec.yaml`)
+- **Docker** com Docker Compose
+- **Flutter** instalado (o projeto usa o SDK definido em `pubspec.yaml`)
 - Versão usada no desenvolvimento: Flutter 3.47.2 (canal stable) com Dart 3.13.2
 
-### Passos
+### 1. Subir o back-end
 
 ```bash
 git clone https://github.com/sunHelen12/distro_hopper.git
 cd distro_hopper
+
+# configura as variáveis de ambiente (senha e porta do Postgres)
+cp .env.example .env
+# edite o .env se quiser trocar a senha ou a porta (DB_PORT)
+
+# sobe os 5 containers (banco, 3 APIs e nginx)
+docker compose up -d --build
+```
+
+Verifique se está tudo no ar:
+
+```bash
+docker compose ps
+```
+
+Teste rápido das APIs:
+
+```bash
+curl "http://localhost:3001/distros?pagina=0&limite=4"   # lista paginada de distros
+curl "http://localhost:3003/usuarios"                    # contas fictícias
+curl -I "http://localhost:3004/logos/ubuntu.png"         # imagem servida pelo nginx
+```
+
+> **DBeaver / psql:** conecte em `localhost`, porta definida em `DB_PORT` (padrão 5433), usuário e senha do `.env`. Cada serviço tem seu database: `distros_db`, `testes_db`, `usuarios_db`.
+
+### 2. Rodar o app
+
+```bash
 flutter pub get
 flutter run
 ```
@@ -96,9 +165,9 @@ flutter devices
 flutter run -d <id>
 ```
 
-- **Emulador Android:** inicie o emulador e rode `flutter run`.
-- **Desktop Linux:** `flutter run -d linux`
-- **Navegador:** `flutter run -d chrome`
+- **Emulador Android:** inicie o emulador e rode `flutter run`. **Importante:** o emulador não enxerga o `localhost` da máquina — no `lib/api.dart`, troque `localhost` por `10.0.2.2` (apelido do host no emulador).
+- **Desktop Linux:** `flutter run -d linux` (o `localhost` funciona direto).
+- **Navegador:** `flutter run -d chrome`.
 
 ### Como o app foi executado no vídeo
 
@@ -127,6 +196,7 @@ Quem preferir o Android Studio pode abrir a pasta do projeto, executar **Pub get
 
 ## Observações
 
-- Os testes cadastrados durante o uso ficam **apenas em memória**. Ao reiniciar o app, os dados voltam ao conteúdo de `recursos/jsons/testes.json`, já que os JSONs são estáticos.
-- Se alguma imagem de logo ou captura de tela não existir, o app mostra um ícone no lugar e continua funcionando.
-- O logo do Tux é um desenho simplificado feito para este projeto.
+- Os testes cadastrados ficam **persistidos no PostgreSQL**: ao reiniciar o app (ou abrir em outro dispositivo), os dados continuam lá.
+- Se alguma imagem de logo ou captura não existir no nginx, o app mostra um ícone no lugar e continua funcionando.
+- O logo do Tux é um desenho simplificado feito para este projeto e fica local no app (`recursos/imagens/`).
+- Para zerar o banco (recriar tabelas e seeds), derrube os containers apagando o volume: `docker compose down -v` e suba de novo com `docker compose up -d --build`.
