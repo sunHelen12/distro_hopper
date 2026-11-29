@@ -35,27 +35,32 @@ class _FormularioTesteState extends State<FormularioTeste> {
       ..showSnackBar(SnackBar(content: Text(texto)));
   }
 
-  void _salvar() {
+  Future<void> _salvar() async {
     if (_nota == 0) {
       _mostrarMensagem('Escolha uma nota de 1 a 5 estrelas.');
       return;
     }
 
-    estadoApp.avaliar(
-      widget.distro.id,
-      _nota,
-      _comentario.text.trim(),
-      ambiente: _ambiente.text.trim(),
-      versao: _versao.text.trim(),
-    );
+    // A avaliação agora grava no back-end: esperamos a resposta da API
+    try {
+      await estadoApp.avaliar(
+        widget.distro.id,
+        _nota,
+        _comentario.text.trim(),
+        ambiente: _ambiente.text.trim(),
+        versao: _versao.text.trim(),
+      );
 
-    setState(() {
-      _nota = 0;
-      _comentario.clear();
-      _ambiente.clear();
-      _versao.clear();
-    });
-    _mostrarMensagem('Teste salvo!');
+      setState(() {
+        _nota = 0;
+        _comentario.clear();
+        _ambiente.clear();
+        _versao.clear();
+      });
+      _mostrarMensagem('Teste salvo!');
+    } catch (_) {
+      _mostrarMensagem('Erro ao salvar. O back-end está rodando?');
+    }
   }
 
   @override
@@ -156,9 +161,15 @@ class _FormularioTesteState extends State<FormularioTeste> {
                     ),
                     if (anteriores.isEmpty)
                       TextButton(
-                        onPressed: () {
-                          estadoApp.marcarTestada(widget.distro.id);
-                          _mostrarMensagem('Marcada como testada.');
+                        onPressed: () async {
+                          try {
+                            await estadoApp.marcarTestada(widget.distro.id);
+                            _mostrarMensagem('Marcada como testada.');
+                          } catch (_) {
+                            _mostrarMensagem(
+                              'Erro ao salvar. O back-end está rodando?',
+                            );
+                          }
                         },
                         child: const Text('Só marcar como testada'),
                       ),
@@ -237,9 +248,13 @@ class _FormularioTesteState extends State<FormularioTeste> {
           IconButton(
             tooltip: 'Remover este teste',
             icon: const Icon(Icons.delete_outline),
-            onPressed: () {
-              estadoApp.removerTeste(teste.id);
-              _mostrarMensagem('Teste removido.');
+            onPressed: () async {
+              try {
+                await estadoApp.removerTeste(teste.id);
+                _mostrarMensagem('Teste removido.');
+              } catch (_) {
+                _mostrarMensagem('Erro ao remover. O back-end está rodando?');
+              }
             },
           ),
         ],

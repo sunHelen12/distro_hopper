@@ -1,3 +1,4 @@
+import 'package:distro_hopper/api.dart';
 import 'package:distro_hopper/componentes/cartao_distro.dart';
 import 'package:distro_hopper/modelos/distro.dart';
 import 'package:distro_hopper/tema.dart';
@@ -31,8 +32,9 @@ class _CartaoDetalhesDistroState extends State<CartaoDetalhesDistro> {
               itemCount: distro.imagens.length,
               onPageChanged: (pagina) => setState(() => _pagina = pagina),
               itemBuilder: (context, indice) {
-                return Image.asset(
-                  'recursos/imagens/capturas/${distro.imagens[indice]}',
+                // Capturas também vêm do nginx; no banco só os nomes
+                return Image.network(
+                  '${Api.arquivos}/capturas/${distro.imagens[indice]}',
                   fit: BoxFit.cover,
                   errorBuilder: (context, erro, pilha) => Container(
                     color: CoresTux.preto,

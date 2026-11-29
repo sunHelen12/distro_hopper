@@ -3,13 +3,17 @@ import 'package:distro_hopper/gerenciador_estado.dart';
 import 'package:distro_hopper/usuario.dart';
 import 'package:flutter/material.dart';
 
-Future<Usuario?> escolherConta(BuildContext context) {
+Future<Usuario?> escolherConta(BuildContext context) async {
+  // As contas vêm do serviço de usuários, não mais de uma lista fixa
+  final contas = await Autenticador.listarContas();
+  if (!context.mounted) return null;
+
   return showDialog<Usuario>(
     context: context,
     builder: (contexto) => SimpleDialog(
       title: const Text('Escolha uma conta'),
       children: [
-        for (final conta in Autenticador.contas)
+        for (final conta in contas)
           SimpleDialogOption(
             onPressed: () => Navigator.pop(contexto, conta),
             child: ListTile(
@@ -26,7 +30,8 @@ Future<Usuario?> escolherConta(BuildContext context) {
 
 Future<void> entrarCom(Usuario conta) async {
   final usuario = await Autenticador.login(conta);
-  estadoApp.login(usuario);
+  // O login no estado também baixa os testes do usuário no back-end
+  await estadoApp.login(usuario);
 }
 
 Future<void> sair() async {

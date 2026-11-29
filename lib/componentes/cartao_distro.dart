@@ -1,3 +1,4 @@
+import 'package:distro_hopper/api.dart';
 import 'package:distro_hopper/gerenciador_estado.dart';
 import 'package:distro_hopper/modelos/distro.dart';
 import 'package:distro_hopper/tema.dart';
@@ -11,8 +12,9 @@ class LogoDistro extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Image.asset(
-      'recursos/imagens/logos/${distro.logo}',
+    // A imagem vem do servidor de arquivos (nginx); o banco guarda só o nome
+    return Image.network(
+      '${Api.arquivos}/logos/${distro.logo}',
       width: tamanho,
       height: tamanho,
       fit: BoxFit.contain,

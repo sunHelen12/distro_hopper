@@ -16,8 +16,26 @@ class GerenciadorEstado extends ChangeNotifier {
   bool _carregando = true;
   bool get carregando => _carregando;
 
-  List<Distro> _distros = [];
+  String? _erro;
+  String? get erro => _erro;
+
+  // ----- Lista paginada de distros (lazy-loading via API) -----
+  static const int _limitePorPagina = 4;
+  final List<Distro> _distros = [];
   List<Distro> get distros => _distros;
+
+  int _pagina = 1;
+  bool _temMais = true;
+  bool get temMais => _temMais;
+  bool _carregandoMais = false;
+  bool get carregandoMais => _carregandoMais;
+
+  String _busca = '';
+  String get busca => _busca;
+
+  // Cache por id: permite abrir detalhes/MeusTestes mesmo de distros
+  // que ainda não apareceram na lista paginada
+  final Map<int, Distro> _distrosPorId = {};
 
   List<Teste> _testes = [];
   List<Teste> get testes =>
@@ -27,57 +45,101 @@ class GerenciadorEstado extends ChangeNotifier {
   Usuario? get usuario => _usuario;
   bool get logado => _usuario != null;
 
+  // Chamado na abertura do app: carrega só a PRIMEIRA página
   Future<void> carregarDados() async {
-    _distros = await Repositorio.carregarDistros();
-    _testes = await Repositorio.carregarTestes();
-    _carregando = false;
+    await _carregarPagina();
+  }
 
+  Future<void> _carregarPagina() async {
+    try {
+      final resposta = await Repositorio.buscarDistros(
+        pagina: _pagina,
+        limite: _limitePorPagina,
+        busca: _busca,
+      );
+      _distros.addAll(resposta.distros);
+      for (final d in resposta.distros) {
+        _distrosPorId[d.id] = d;
+      }
+      _temMais = resposta.temMais;
+      _erro = null;
+    } catch (_) {
+      _erro = 'Não foi possível falar com o back-end. '
+          'Verifique se os containers estão rodando.';
+    }
+    _carregando = false;
+    _carregandoMais = false;
     notifyListeners();
+  }
+
+  // Chamado quando o usuário rola a lista até o fim
+  Future<void> carregarMaisDistros() async {
+    if (_carregando || _carregandoMais || !_temMais) return;
+    _carregandoMais = true;
+    _pagina++;
+    notifyListeners();
+    await _carregarPagina();
+  }
+
+  // A busca é feita no banco: recomeça da página 1 com o novo termo
+  Future<void> atualizarBusca(String texto) async {
+    _busca = texto;
+    _pagina = 1;
+    _distros.clear();
+    _temMais = true;
+    _carregandoMais = true; // mostra o indicador enquanto recarrega
+    notifyListeners();
+    await _carregarPagina();
   }
 
   void exibirDistros() {
     _exibicao = EmExibicao.telaDistros;
-
     notifyListeners();
   }
 
   void exibirDetalhes(int idDistro) {
     _exibicao = EmExibicao.telaDetalhes;
     _idDistro = idDistro;
-
     notifyListeners();
   }
 
-  void exibirMeusTestes() {
-    if (!logado) return; 
+  Future<void> exibirMeusTestes() async {
+    if (!logado) return;
+
+    // Garante em cache as distros dos testes do usuário
+    for (final teste in _testes) {
+      if (!_distrosPorId.containsKey(teste.idDistro)) {
+        try {
+          final distro = await Repositorio.buscarDistro(teste.idDistro);
+          _distrosPorId[distro.id] = distro;
+        } catch (_) {
+          // Se falhar, o cartão daquele teste simplesmente não aparece
+        }
+      }
+    }
 
     _exibicao = EmExibicao.telaMeusTestes;
-
     notifyListeners();
   }
 
-  void login(Usuario? usuario) {
+  Future<void> login(Usuario? usuario) async {
+    if (usuario == null) return;
     _usuario = usuario;
-
+    // Os testes do usuário passam a vir do back-end no momento do login
+    _testes = await Repositorio.carregarTestes(usuario.email);
     notifyListeners();
   }
 
   void logout() {
     _usuario = null;
-
+    _testes = [];
     if (_exibicao == EmExibicao.telaMeusTestes) {
       _exibicao = EmExibicao.telaDistros;
     }
-
     notifyListeners();
   }
 
-  Distro? distroPorId(int id) {
-    for (final distro in _distros) {
-      if (distro.id == id) return distro;
-    }
-    return null;
-  }
+  Distro? distroPorId(int id) => _distrosPorId[id];
 
   Distro? get distroSelecionada => distroPorId(_idDistro);
 
@@ -94,71 +156,58 @@ class GerenciadorEstado extends ChangeNotifier {
 
   bool foiTestada(int idDistro) => testeDaDistro(idDistro) != null;
 
-  void marcarTestada(int idDistro) {
+  Future<void> marcarTestada(int idDistro) async {
     if (!logado || foiTestada(idDistro)) return;
 
-    _testes.add(
-      Teste(
-        id: _proximoId(),
-        idDistro: idDistro,
-        emailUsuario: _usuario!.email,
-        nota: 0,
-        comentario: '',
-        ambiente: '',
-        versao: '',
-        data: DateTime.now(),
-      ),
+    // Grava no banco via API; o id e a data são gerados pelo Postgres
+    final novo = await Repositorio.criarTeste(
+      idDistro: idDistro,
+      emailUsuario: _usuario!.email,
     );
-
+    _testes.add(novo);
     notifyListeners();
   }
 
-  void avaliar(
+  Future<void> avaliar(
     int idDistro,
     int nota,
     String comentario, {
     String ambiente = '',
     String versao = '',
-  }) {
+  }) async {
     if (!logado) return;
 
-    _testes.removeWhere(
-      (t) =>
-          t.emailUsuario == _usuario!.email &&
-          t.idDistro == idDistro &&
-          t.nota == 0 &&
-          t.comentario.isEmpty,
-    );
+    // Mesma regra de antes: apaga o "só testada" (nota 0, sem comentário)
+    final placeholders = _testes
+        .where((t) =>
+            t.emailUsuario == _usuario!.email &&
+            t.idDistro == idDistro &&
+            t.nota == 0 &&
+            t.comentario.isEmpty)
+        .toList();
+    for (final p in placeholders) {
+      await Repositorio.removerTeste(p.id, _usuario!.email);
+      _testes.remove(p);
+    }
 
-    _testes.add(
-      Teste(
-        id: _proximoId(),
-        idDistro: idDistro,
-        emailUsuario: _usuario!.email,
-        nota: nota,
-        comentario: comentario,
-        ambiente: ambiente,
-        versao: versao,
-        data: DateTime.now(),
-      ),
+    final novo = await Repositorio.criarTeste(
+      idDistro: idDistro,
+      emailUsuario: _usuario!.email,
+      nota: nota,
+      comentario: comentario,
+      ambiente: ambiente,
+      versao: versao,
     );
-
+    _testes.add(novo);
     notifyListeners();
   }
 
-  void removerTeste(int idTeste) {
+  Future<void> removerTeste(int idTeste) async {
     if (!logado) return;
 
-    _testes.removeWhere(
-      (teste) => teste.id == idTeste && teste.emailUsuario == _usuario!.email,
-    );
-
+    await Repositorio.removerTeste(idTeste, _usuario!.email);
+    _testes.removeWhere((t) => t.id == idTeste);
     notifyListeners();
-  }
-
-  int _proximoId() {
-    if (_testes.isEmpty) return 1;
-    return _testes.map((t) => t.id).reduce((a, b) => a > b ? a : b) + 1;
   }
 }
 
