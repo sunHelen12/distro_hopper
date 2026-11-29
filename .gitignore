@@ -12,6 +12,12 @@
 .swiftpm/
 migrate_working_dir/
 
+# Maven (back-end)
+**/target/
+
+# Segredos locais (use o .env.example como modelo)
+.env
+
 # IntelliJ related
 *.iml
 *.ipr
