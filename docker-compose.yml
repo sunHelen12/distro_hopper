@@ -1,0 +1,76 @@
+services:
+  db:
+    image: postgres:16
+    container_name: banco
+    hostname: banco
+    restart: always
+    ports:
+      - "${DB_PORT:-5432}:5432" # publica o Postgres na máquina (DBeaver, psql etc.).
+                                # 5432
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-distrohopper}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}   # banco administrativo; o init.sql cria os 3 bancos dos serviços
+    volumes:
+      - db_dados:/var/lib/postgresql/data                            # persistência dos dados
+      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro # roda só na 1ª subida
+    healthcheck:
+      # os serviços só sobem quando o banco estiver pronto
+      test: ["CMD-SHELL", "pg_isready -U distrohopper -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  svc-distros:
+    build: ./backend/distros    # 1 serviço web = 1 container
+    container_name: distros
+    hostname: distros
+    restart: always
+    environment: &db-env        # âncora YAML: reutiliza este bloco nos outros serviços
+      DB_HOST: db               # "db" é o nome do serviço: o Docker resolve o IP interno
+      DB_USER: ${POSTGRES_USER:-distrohopper}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-distrohopper}
+    ports:
+      - "3001:3000"             # porta da máquina : porta do container
+    depends_on:
+      db:
+        condition: service_healthy
+
+  svc-testes:
+    build: ./backend/testes
+    container_name: testes
+    hostname: testes
+    restart: always
+    environment: *db-env
+    ports:
+      - "3002:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  svc-usuarios:
+    build: ./backend/usuarios
+    container_name: usuarios
+    hostname: usuarios
+    restart: always
+    environment: *db-env
+    ports:
+      - "3003:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  arquivos:
+    image: nginx:alpine         # servidor de arquivos estáticos (imagens das distros)
+    container_name: arquivos
+    hostname: arquivos
+    restart: always
+    volumes:
+      # A pasta local ./imagens vira a raiz pública do nginx.
+      # No banco ficam SÓ os nomes dos arquivos (ex.: 'ubuntu.png').
+      - ./imagens:/usr/share/nginx/html:ro
+    ports:
+      - "3004:80"               # ex.: http://localhost:3004/logos/ubuntu.png
+
+volumes:
+  db_dados:
