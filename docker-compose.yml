@@ -16,7 +16,8 @@ services:
       - ./backend/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro # roda só na 1ª subida
     healthcheck:
       # os serviços só sobem quando o banco estiver pronto
-      test: ["CMD-SHELL", "pg_isready -U distrohopper -d postgres"]
+      # $$ faz a variável ser lida DENTRO do container (respeita o .env)
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 3s
       retries: 10

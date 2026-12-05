@@ -165,9 +165,12 @@ flutter devices
 flutter run -d <id>
 ```
 
-- **Emulador Android:** inicie o emulador e rode `flutter run`. **Importante:** o emulador não enxerga o `localhost` da máquina — no `lib/api.dart`, troque `localhost` por `10.0.2.2` (apelido do host no emulador).
-- **Desktop Linux:** `flutter run -d linux` (o `localhost` funciona direto).
-- **Navegador:** `flutter run -d chrome`.
+O `lib/api.dart` já vem configurado com `10.0.2.2` (apelido do `localhost` da máquina dentro do emulador Android), que é o cenário usado no vídeo.
+
+- **Emulador Android:** inicie o emulador e rode `flutter run` — nenhuma alteração necessária.
+- **Desktop Linux:** `flutter run -d linux` — no `lib/api.dart`, troque `10.0.2.2` por `localhost`.
+- **Navegador:** `flutter run -d chrome` — também troque `10.0.2.2` por `localhost`.
+- **Celular físico:** troque `10.0.2.2` pelo IP do PC na rede (ex.: `192.168.0.10`).
 
 ### Como o app foi executado no vídeo
 
