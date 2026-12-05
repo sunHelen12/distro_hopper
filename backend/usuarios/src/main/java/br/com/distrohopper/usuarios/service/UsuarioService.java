@@ -5,10 +5,12 @@ import br.com.distrohopper.usuarios.mapper.UsuarioMapper;
 import br.com.distrohopper.usuarios.repository.UsuarioRepository;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
 
 @Service
+@Transactional(readOnly = true) // este serviço só faz leituras
 public class UsuarioService {
 
     private final UsuarioRepository repo;

@@ -18,6 +18,7 @@ public class TesteService {
         this.testeRepository = testeRepository;
     }
 
+    @Transactional(readOnly = true) // só leitura: o Hibernate dispensa a checagem de alterações
     public List<TesteResponseDTO> listarPorUsuario(String email) {
         return testeRepository.findByEmailUsuarioOrderByDataDesc(email)
             .stream()

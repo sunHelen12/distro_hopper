@@ -159,7 +159,7 @@ class GerenciadorEstado extends ChangeNotifier {
   Future<void> marcarTestada(int idDistro) async {
     if (!logado || foiTestada(idDistro)) return;
 
-    // Grava no banco via API; o id e a data são gerados pelo Postgres
+    // Grava no banco via API; o id e a data são gerados pelo back-end
     final novo = await Repositorio.criarTeste(
       idDistro: idDistro,
       emailUsuario: _usuario!.email,

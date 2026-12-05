@@ -60,7 +60,7 @@ class Repositorio {
         .toList();
   }
 
-  // POST /testes — o banco gera o id e a data; a API devolve o teste pronto
+  // POST /testes — o back-end gera o id e a data; a API devolve o teste pronto
   static Future<Teste> criarTeste({
     required int idDistro,
     required String emailUsuario,

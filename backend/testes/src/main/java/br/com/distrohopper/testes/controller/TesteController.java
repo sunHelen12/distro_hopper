@@ -28,7 +28,7 @@ public class TesteController {
 
     // POST /testes com o JSON do TesteRequestDTO no corpo.
     // @Valid ativa o Bean Validation: JSON inválido -> 400 automático.
-    // Devolve 201 + o teste criado (com id e data gerados pelo banco)
+    // Devolve 201 + o teste criado (id gerado pelo banco; data definida no TesteMapper)
     @PostMapping
     public ResponseEntity<TesteResponseDTO> criar(
             @Valid @RequestBody TesteRequestDTO dto) {
